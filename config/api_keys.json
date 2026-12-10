@@ -1,0 +1,26 @@
+{
+    "os_system": "windows",
+    "local_only": false,
+    "gemini_api_key": "AQ.Ab8RN6I266elgs6xPLg-AR4JiM2IcOI2MduNRy3eJYLcYdvQtQ",
+    "ui_color": "#00d4ff",
+    "hud_style": "deck",
+    "ui_look": {
+        "panels": "hud",
+        "motion": "full",
+        "backdrop": "grid",
+        "glow": 70,
+        "glass": 55,
+        "parallax": true,
+        "scanlines": true,
+        "boot": true,
+        "modules": {
+            "systems": true,
+            "windows": true,
+            "network": true,
+            "status": true,
+            "tasks": true
+        }
+    },
+    "camera_index": 0,
+    "morning_brief_enabled": false
+}

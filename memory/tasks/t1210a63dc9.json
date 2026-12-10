@@ -1,0 +1,71 @@
+{
+ "id": "t1210a63dc9",
+ "agent": "general",
+ "title": "Telegramda 'My Notes' nomli bot yaratish bo'yicha bosqichma-bosqich…",
+ "task": "Telegramda 'My Notes' nomli bot yaratish bo'yicha bosqichma-bosqich qo'llanma tayyorlash. BotFather bilan ishlash, bot tokenini olish va oddiy qaydlar botini dasturlash asoslarini kiritish.",
+ "origin": "desk",
+ "deliver": "voice",
+ "status": "done",
+ "created": 1796922093.709098,
+ "started": 1796922093.7523568,
+ "finished": 1796922175.62709,
+ "not_before": 0.0,
+ "budget": {
+  "minutes": 15,
+  "rounds": 40
+ },
+ "used": {
+  "rounds": 6,
+  "seconds": 81.8
+ },
+ "attempts": 0,
+ "quota_until": 0.0,
+ "wrap_up": false,
+ "notes_in": [],
+ "events": [
+  {
+   "t": 1796922093.7100947,
+   "kind": "state",
+   "text": "queued"
+  },
+  {
+   "t": 1796922093.754365,
+   "kind": "state",
+   "text": "running"
+  },
+  {
+   "t": 1796922099.9785428,
+   "kind": "tool",
+   "text": "notes add"
+  },
+  {
+   "t": 1796922119.654848,
+   "kind": "tool",
+   "text": "search_web python telegram bot api python-telegram-bot example code"
+  },
+  {
+   "t": 1796922162.602937,
+   "kind": "tool",
+   "text": "notes add"
+  },
+  {
+   "t": 1796922164.6215644,
+   "kind": "tool",
+   "text": "notes add"
+  },
+  {
+   "t": 1796922168.2752118,
+   "kind": "tool",
+   "text": "write_file my_notes_bot.py"
+  },
+  {
+   "t": 1796922175.6296084,
+   "kind": "state",
+   "text": "done"
+  }
+ ],
+ "files": [],
+ "result": "Telegramda **'My Notes'** botini yaratish bo'yicha bosqichma-bosqich qo'llanma:\n\nUshbu qo'llanma sizga Telegram botini ro'yxatdan o'tkazishdan tortib, uni Python tilida dasturlashgacha bo'lgan barcha qadamlarni ko'rsatib beradi.\n\n---\n\n### 1-bosqich: BotFather orqali bot yaratish va Token olish\n\nTelegramdagi barcha botlar rasmiy **@BotFather** orqali yaratiladi.\n\n1.  Telegramda [@BotFather](https://t.me/BotFather) botini qidiring va kirib `/start` bosing.\n2.  Yangi bot yaratish uchun `/newbot` buyrug'ini yuboring.\n3.  **Botga nom bering:** Masalan, `My Notes Bot`.\n4.  **Username tanlang:** Username oxiri `_bot` bilan tugashi shart (masalan, `my_notes_sample_bot`).\n5.  Bot yaratilgach, BotFather sizga **HTTP API token** beradi (masalan, `734562819:AAHq...`). Bu tokenni saqlab qo'ying, u botni boshqarish uchun kalit hisoblanadi.\n\n---\n\n### 2-bosqich: Dasturlash muhitini tayyorlash\n\nBotni ishga tushirish uchun kompyuteringizda **Python** o'rnatilgan bo'lishi kerak.\n\n1.  Python o'rnatilganini tekshiring: `python --version`.\n2.  Bot bilan ishlash uchun eng qulay kutubxonalardan biri bo'lgan `pyTelegramBotAPI` ni o'rnating. Terminal yoki buyruqlar satriga quyidagini yozing:\n    ```bash\n    pip install pyTelegramBotAPI\n    ```\n\n---\n\n### 3-bosqich: Bot kodini yozish\n\nYangi papka oching va u yerda `my_notes_bot.py` faylini yarating. Quyidagi kodni nusxalab, faylga joylashtiring:\n\n```python\nimport telebot\n\n# BotFather'dan olingan tokenni shu yerga qo'ying\nTOKEN = \"SIZNING_BOT_TOKENINGIZ\"\nbot = telebot.TeleBot(TOKEN)\n\n# Qaydlarni vaqtincha saqlash uchun lug'at (Dictionary)\n# Eslatma: Bot o'chirilsa, bu ma'lumotlar o'chib ketadi.\nuser_notes = {}\n\n@bot.message_handler(commands=['start', 'help'])\ndef send_welcome(message):\n    bot.reply_to(message, \"Salom! Men 'My Notes' botiman. \\n\"\n                          \"Menga biror matn yuboring va men uni saqlab qo'yaman.\\n\"\n                          \"Qaydlarni ko'rish uchun /notes buyrug'ini bering.\")\n\n@bot.message_handler(commands=['notes'])\ndef show_notes(message):\n    chat_id = message.chat.id\n    if chat_id in user_notes and user_notes[chat_id]:\n        notes_text = \"\\n\".join([f\"{i+1}. {note}\" for i, note in enumerate(user_notes[chat_id])])\n        bot.send_message(chat_id, f\"Sizning qaydlaringiz:\\n\\n{notes_text}\")\n    else:\n        bot.send_message(chat_id, \"Hozircha hech qanday qayd yo'q.\")\n\n@bot.message_handler(commands=['clear'])\ndef clear_notes(message):\n    chat_id = message.chat.id\n    user_notes[chat_id] = []\n    bot.send_message(chat_id, \"Barcha qaydlar o'chirildi. 🗑\")\n\n@bot.message_handler(func=lambda message: True)\ndef save_note(message):\n    chat_id = message.chat.id\n    note = message.text\n    \n    if chat_id not in user_notes:\n        user_notes[chat_id] = []\n    \n    user_notes[chat_id].append(note)\n    bot.reply_to(message, \"Qayd saqlandi! ✅\")\n\nprint(\"Bot ishga tushdi...\")\nbot.infinity_polling()\n```\n\n---\n\n### 4-bosqich: Botni ishga tushirish\n\n1.  Faylni saqlang.\n2.  Terminalda fayl joylashgan papkaga o'ting va quyidagi buyruqni bering:\n    ```bash\n    python my_notes_bot.py\n    ```\n3.  Endi Telegramga o'tib, o'z botingizga xabar yuboring!\n\n---\n\n### Botning imkoniyatlari:\n*   **Xabar yuborish:** Har qanday matnli xabarni bot avtomatik ravishda qayd sifatida saqlaydi.\n*   `/notes`: Barcha saqlangan qaydlarni raqamlangan ro'yxat ko'rinishida chiqaradi.\n*   `/clear`: Ro'yxatni tozalaydi.\n*   `/start`: Botni boshlash va yo'riqnoma olish.\n\n**Keyingi qadamlar:** Kelajakda ma'lumotlar bot o'chganda ham saqlanib qolishi uchun **SQLite** yoki **PostgreSQL** kabi ma'lumotlar bazasini ulab o'rganishingiz mumkin.",
+ "report": "C:\\Users\\Valentine\\Desktop\\Mark-LVIII\\reports\\2026-12-10-telegramda-my-notes-nomli-bot-yaratish-b-t1210a63dc9.md",
+ "error": ""
+}

@@ -1,0 +1,3 @@
+- [22:01] Task received: Create a step-by-step guide on creating a 'My Notes' Telegram bot, including BotFather, getting token, and Python programming basics.
+- [22:02] Libraries to use: 'python-telegram-bot' (most popular) or 'pyTelegramBotAPI' (easy for beginners). I'll use 'aiogram' or 'telebot' (pyTelegramBotAPI) for simplicity in a "My Notes" bot. Actually, 'telebot' is very beginner-friendly for a simple "echo" style notes bot.
+- [22:02] Structure of the guide: 1. Introduction. 2. Step 1: Registering the bot with @BotFather. 3. Step 2: Preparing the Environment (Python, library installation). 4. Step 3: Writing the basic code (Simple note storage in memory or a file). 5. Step 4: Running the bot. 6. Conclusion and future improvements (Database).
