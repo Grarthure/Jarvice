@@ -1841,14 +1841,21 @@ class JarvisLive:
             # the echo of what we are playing right now", sustained long enough
             # that a cough or a keystroke cannot trigger it.
             if jarvis_speaking:
-                if _pcm_level(indata) > 0.035:
-                    self._bh = getattr(self, "_bh", 0) + 1
-                    if self._bh >= 4:
-                        self._bh = 0
+                try:
+                    if not hasattr(self, "_stop_rec"):
+                        from vosk import Model, KaldiRecognizer, SetLogLevel
+                        SetLogLevel(-1)
+                        self._stop_rec = KaldiRecognizer(Model(lang="en-us"), SEND_SAMPLE_RATE, '["stop", "[unk]"]')
+                    if self._stop_rec.AcceptWaveform(bytes(indata)):
+                        if "stop" in self._stop_rec.Result():
+                            self.interrupt()
+                            return
+                    elif "stop" in self._stop_rec.PartialResult():
+                        self._stop_rec.Reset()
                         self.interrupt()
                         return
-                else:
-                    self._bh = 0
+                except Exception:
+                    pass
                 return
             self._bh = 0
             # ── Echo tail ────────────────────────────────────────────────────
