@@ -334,6 +334,16 @@ Thumbs.db
 - Background behavior and supported voice commands may vary with the implementation and installed dependencies.
 - This project is intended for personal use. Keep credentials and personal data private.
 
-## Credits
+## Credits & License
 
-Built on top of **FatihMakes Mark-LVIII**, with Gemini Live API and the supporting tools and libraries listed above.
+This project is based on [FatihMakes/Mark-LVIII](https://github.com/FatihMakes/Mark-LVIII).
+
+Original work:
+Copyright (c) 2026 FatihMakes.
+
+Licensed under CC BY-NC 4.0:
+https://creativecommons.org/licenses/by-nc/4.0/
+
+This project includes modifications and additional integrations.
+
+Original work remains the property of its respective author.
