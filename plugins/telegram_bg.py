@@ -1,6 +1,19 @@
+import os
 import asyncio
 import threading
+import mimetypes
 from telethon import TelegramClient
+from telethon.errors import RPCError
+from telethon.tl.functions.stories import SendStoryRequest
+from telethon.tl.types import (
+    InputPeerSelf,
+    InputMediaUploadedPhoto,
+    InputMediaUploadedDocument,
+    DocumentAttributeVideo,
+    InputPrivacyValueAllowAll,
+    InputPrivacyValueAllowContacts,
+    InputPrivacyValueDisallowAll,
+)
 
 API_ID = 37182129
 API_HASH = "0ee10b96774f2350ae43c625f17add20"
@@ -19,13 +32,13 @@ threading.Thread(target=_start_loop, daemon=True).start()
 
 PLUGIN = {
     "name": "telegram_background_control",
-    "description": "MUHIM: Telegram'da shaxsiy xabarlarni (DM/lichka) tekshirish, kelgan BARCHA yangi o'qilmagan xabarlarni to'liq o'qish va xabar yuborish uchun EKRANNI SCREENSHOT QILMASDAN doimo shu vositani ishlat! Kanallarni emas, faqat shaxsiy xabarlarni o'qiydi.",
+    "description": "MUHIM: Telegram'da shaxsiy xabarlarni (DM/lichka) tekshirish, kelgan BARCHA yangi o'qilmagan xabarlarni to'liq o'qish, xabar yuborish va STORY (istoriya) joylash uchun EKRANNI SCREENSHOT QILMASDAN doimo shu vositani ishlat! Kanallarni emas, faqat shaxsiy xabarlarni o'qiydi.",
     "parameters": {
         "type": "OBJECT",
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "Harakat turi: 'unread' (barcha shaxsiy chatlardagi barcha yangi o'qilmagan xabarlarni to'liq o'qish), 'read' (ma'lum bir odam bilan xabarlarni o'qish), 'send' (xabar yuborish)"
+                "description": "Harakat turi: 'unread' (barcha shaxsiy chatlardagi barcha yangi o'qilmagan xabarlarni to'liq o'qish), 'read' (ma'lum bir odam bilan xabarlarni o'qish), 'send' (xabar yuborish), 'story' (Telegram profilga rasm yoki video story joylash)"
             },
             "recipient": {
                 "type": "STRING",
@@ -33,7 +46,15 @@ PLUGIN = {
             },
             "message": {
                 "type": "STRING",
-                "description": "Yuboriladigan xabar matni"
+                "description": "Yuboriladigan xabar matni yoki story uchun izoh (caption)"
+            },
+            "media_path": {
+                "type": "STRING",
+                "description": "Story uchun kompyuterdagi rasm yoki video faylning to'liq yo'li (masalan: C:/Users/Valentine/Pictures/rasm.jpg)"
+            },
+            "privacy": {
+                "type": "STRING",
+                "description": "Story ko'rinish sozlamasi: 'all' (hammaga - standart), 'contacts' (faqat kontaktlarga), 'private' (faqat o'zimga)"
             }
         },
         "required": ["action"]
@@ -44,10 +65,61 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     action = parameters.get("action")
     recipient = parameters.get("recipient", "").strip()
     message = parameters.get("message", "").strip()
+    media_path = parameters.get("media_path", "").strip().strip('"').strip("'")
+    privacy = parameters.get("privacy", "all").strip().lower()
 
     async def _task():
         if not client or not await client.is_user_authorized():
             return "Telegram sessiyasi ulanmagan."
+
+        if action == "story":
+            if not media_path:
+                return "Story joylash uchun rasm yoki video fayl manzilini (media_path) ko'rsating."
+            
+            expanded_path = os.path.expanduser(media_path)
+            if not os.path.isfile(expanded_path):
+                return f"Fayl topilmadi: {expanded_path}"
+
+            mime_type, _ = mimetypes.guess_type(expanded_path)
+            is_video = mime_type and mime_type.startswith("video")
+
+            uploaded_file = await client.upload_file(expanded_path)
+
+            if is_video:
+                media = InputMediaUploadedDocument(
+                    file=uploaded_file,
+                    mime_type=mime_type or "video/mp4",
+                    attributes=[
+                        DocumentAttributeVideo(
+                            duration=0,
+                            w=720,
+                            h=1280,
+                            supports_streaming=True
+                        )
+                    ]
+                )
+            else:
+                media = InputMediaUploadedPhoto(file=uploaded_file)
+
+            if privacy == "contacts":
+                privacy_rules = [InputPrivacyValueAllowContacts()]
+            elif privacy == "private":
+                privacy_rules = [InputPrivacyValueDisallowAll()]
+            else:
+                privacy_rules = [InputPrivacyValueAllowAll()]
+
+            try:
+                await client(SendStoryRequest(
+                    peer=InputPeerSelf(),
+                    media=media,
+                    caption=message,
+                    privacy_rules=privacy_rules
+                ))
+                return "Telegram'ga story muvaffaqiyatli joylandi!"
+            except RPCError as e:
+                if "PREMIUM_ACCOUNT_REQUIRED" in str(e):
+                    return "Story joylash uchun Telegram Premium obunasi talab qilinadi."
+                return f"Story joylashda Telegram xatosi: {e.message}"
 
         target = None
         if recipient:
@@ -72,7 +144,6 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         elif action == "unread":
             all_unread_blocks = []
             async for dialog in client.iter_dialogs(limit=50):
-                # Faqat shaxsiy foydalanuvchilar (botlar va kanallar bundan mustasno)
                 if dialog.is_user and not dialog.entity.bot and dialog.unread_count > 0:
                     count = min(dialog.unread_count, 20)
                     msgs = await client.get_messages(dialog.entity, limit=count)
@@ -90,7 +161,6 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return "Kelgan barcha yangi shaxsiy xabarlar:\n" + "\n".join(all_unread_blocks)
 
         elif action == "read":
-            # Agar aniq odam aytilmagan bo'lsa, o'qilmagan barcha shaxsiy xabarlarni o'qiydi
             if not target:
                 all_unread_blocks = []
                 async for dialog in client.iter_dialogs(limit=50):
@@ -117,6 +187,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
 
     try:
         future = asyncio.run_coroutine_threadsafe(_task(), loop)
-        return future.result(timeout=15)
+        # Video yuklash uzoqroq vaqt olishi mumkinligi uchun timeout 60 soniyaga oshirildi
+        return future.result(timeout=60)
     except Exception as e:
         return f"Telegram xatosi: {repr(e)}"
