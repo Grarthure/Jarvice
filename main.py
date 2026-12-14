@@ -584,6 +584,27 @@ def _keep_context_of(exc: BaseException) -> bool:
     return True
 
 
+# ── Stop commands ────────────────────────────────────────────────────────────
+# "jimbul" is not an English word, so the offline recogniser is given the English
+# words that sound like it.
+_STOP_PHRASES = ("stop", "shut up", "jim bull", "jim bowl", "jim ball")
+# Ordinary words give the recogniser somewhere else to put JARVIS's own voice.
+# With only "stop" and "[unk]" to choose from, it picks "stop" far too often.
+_DECOY_WORDS = ("the a to and of is it you that in on for this step top shop "
+                "start sir yes no okay so just what not up shut jim bull")
+_STOP_GRAMMAR = json.dumps([*_STOP_PHRASES, *_DECOY_WORDS.split(), "[unk]"])
+_STOP_HITS = 3          # blocks in a row the phrase has to survive
+
+# A whole utterance that only asks for silence (matched with spaces removed).
+_STOP_UTTERANCE = re.compile(
+    r"(?:hey)?(?:jarvis)?(?:stop|shutup|jimb[ou]['ʻʼ’‘`]?l|jimjit)(?:jarvis|please)?")
+
+
+def _is_stop_command(text: str) -> bool:
+    squashed = re.sub(r"[\s.,!?\-]+", "", text.lower())
+    return bool(_STOP_UTTERANCE.fullmatch(squashed))
+
+
 class JarvisLive:
     def __init__(self, ui: JarvisUI):
         # Platform limits are announced once per run, not once per
@@ -604,6 +625,10 @@ class JarvisLive:
         self._vision_last_time     = 0.0     # monotonic time of last screen_process call (cooldown guard)
         self._vision_busy          = False   # True while a vision capture/inject cycle is in flight
         self._interrupted          = False   # True while draining audio after user interrupt
+        self._stop_rec             = None    # offline stop-word recogniser
+        self._stop_hits            = 0
+        self._stopped_by_text      = False
+        self._said_recently        = ""      # tail of what JARVIS is saying
         # Which engine is holding the conversation, and what it can do.
         # None means Gemini Live — the default and, unless somebody has gone to
         # the providers settings and chosen otherwise, always the case. Every
@@ -1344,7 +1369,10 @@ class JarvisLive:
 
     def interrupt(self) -> None:
         """Stop JARVIS mid-speech: drain queued audio and open mic immediately."""
-        self._interrupted = True
+        # If the server already finished this turn, no turn_complete is coming to
+        # clear the flag, and the whole NEXT answer would be thrown away.
+        self._interrupted = not (self._turn_done_event
+                                 and self._turn_done_event.is_set())
         q = self.audio_in_queue
         if q:
             drained = 0
@@ -1807,6 +1835,41 @@ class JarvisLive:
                 )
             )
 
+    def _load_stop_rec(self):
+        from vosk import Model, KaldiRecognizer, SetLogLevel
+        SetLogLevel(-1)
+        return KaldiRecognizer(Model(lang="en-us"), SEND_SAMPLE_RATE, _STOP_GRAMMAR)
+
+    def _heard_stop(self, indata) -> bool:
+        """True when the USER says a stop phrase over JARVIS's own voice."""
+        rec = self._stop_rec
+        if rec is None:
+            return False
+        try:
+            if rec.AcceptWaveform(bytes(indata)):
+                text = json.loads(rec.Result()).get("text", "")
+                needed = 1
+            else:
+                text = json.loads(rec.PartialResult()).get("partial", "")
+                needed = _STOP_HITS
+            heard = [p for p in _STOP_PHRASES
+                     if re.search(rf"\b{p}\b", text)]
+            # A word JARVIS is saying right now is most likely its own echo.
+            said = self._said_recently.lower()
+            if not heard or any(p in said for p in heard):
+                self._stop_hits = 0
+                return False
+            self._stop_hits += 1
+            if self._stop_hits < needed:
+                return False
+            self._stop_hits = 0
+            rec.Reset()
+            print(f"[JARVIS] ✋ Stop word heard: {heard[0]!r}")
+            return True
+        except Exception as e:
+            print(f"[JARVIS] ⚠️  Stop-word check failed: {e}")
+            return False
+
     async def _listen_audio(self):
         print("[JARVIS] 🎤 Mic started")
         loop = asyncio.get_event_loop()
@@ -1841,23 +1904,14 @@ class JarvisLive:
             # the echo of what we are playing right now", sustained long enough
             # that a cough or a keystroke cannot trigger it.
             if jarvis_speaking:
-                try:
-                    if not hasattr(self, "_stop_rec"):
-                        from vosk import Model, KaldiRecognizer, SetLogLevel
-                        SetLogLevel(-1)
-                        self._stop_rec = KaldiRecognizer(Model(lang="en-us"), SEND_SAMPLE_RATE, '["stop", "[unk]"]')
-                    if self._stop_rec.AcceptWaveform(bytes(indata)):
-                        if "stop" in self._stop_rec.Result():
-                            self.interrupt()
-                            return
-                    elif "stop" in self._stop_rec.PartialResult():
-                        self._stop_rec.Reset()
-                        self.interrupt()
-                        return
-                except Exception:
-                    pass
+                if self._heard_stop(indata):
+                    loop.call_soon_threadsafe(self.interrupt)
                 return
-            self._bh = 0
+            if self._stop_hits or self._said_recently:
+                self._stop_hits = 0
+                self._said_recently = ""
+                if self._stop_rec is not None:
+                    self._stop_rec.Reset()   # no leftovers into the next answer
             # ── Echo tail ────────────────────────────────────────────────────
             # The speaking flag has dropped but the speakers have not finished.
             # Sending this to the model is how an assistant hears itself, decides
@@ -1895,6 +1949,12 @@ class JarvisLive:
                     self.ui.set_audio_level(_pcm_level(indata))
                 except Exception:
                     pass
+
+        if self._stop_rec is None:
+            try:
+                self._stop_rec = await asyncio.to_thread(self._load_stop_rec)
+            except Exception as e:
+                print(f"[JARVIS] ⚠️  Stop-word detector unavailable: {e}")
 
         try:
             def _open_mic(dev):
@@ -2034,6 +2094,8 @@ class JarvisLive:
                             # twice AND made the avatar mouth it twice.
                             if txt and not _is_repeat_chunk(txt, out_buf):
                                 out_buf.append(txt)
+                                self._said_recently = (
+                                    self._said_recently + " " + txt)[-200:]
                                 # Hand the words to the mouth as they arrive, so
                                 # the avatar can form the consonants the audio
                                 # alone cannot show. Pure string work — it adds
@@ -2045,8 +2107,17 @@ class JarvisLive:
                             if txt:
                                 in_buf.append(txt)
                                 self._last_user_speech = time.monotonic()
+                                if _is_stop_command("".join(in_buf)):
+                                    if not self._stopped_by_text:
+                                        self._stopped_by_text = True
+                                        self.interrupt()
+                                elif self._stopped_by_text:
+                                    # "stop" turned into "stop the music"
+                                    self._stopped_by_text = False
+                                    self._interrupted = False
 
                         if sc.turn_complete:
+                            self._stopped_by_text = False
                             if self._turn_done_event:
                                 self._turn_done_event.set()
 
